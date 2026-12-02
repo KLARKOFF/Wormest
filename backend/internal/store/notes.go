@@ -49,17 +49,33 @@ const (
 		FROM note_tags nt JOIN tags t ON t.id = nt.tag_id WHERE nt.note_id = n.id), '{}')`
 )
 
-// ListNotes возвращает заметки пользователя, свежие сверху. tag == "" — без фильтра.
-func (s *Store) ListNotes(ctx context.Context, userID, tag string) ([]NoteSummary, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT n.id, n.title, left(n.body, 200), `+noteTagsAgg+`, n.updated_at
+// ListNotes возвращает свежие заметки или результаты полнотекстового поиска.
+func (s *Store) ListNotes(ctx context.Context, userID, tag, query string) ([]NoteSummary, error) {
+	filter := `
 		FROM notes n
-		WHERE `+noteCanRead+`
+		WHERE ` + noteCanRead + `
 		  AND ($2::text = '' OR EXISTS (
 		      SELECT 1 FROM note_tags nt JOIN tags t ON t.id = nt.tag_id
-		      WHERE nt.note_id = n.id AND t.name = $2))
-		ORDER BY n.updated_at DESC
-		LIMIT 500`, userID, tag)
+		      WHERE nt.note_id = n.id AND t.name = $2))`
+	sql := `SELECT n.id, n.title, left(n.body, 200), ` + noteTagsAgg + `, n.updated_at` +
+		filter + ` ORDER BY n.updated_at DESC LIMIT 500`
+	args := []any{userID, tag}
+	if query != "" {
+		sql = `
+			WITH search AS (SELECT plainto_tsquery('russian', $3) AS terms)
+			SELECT n.id, n.title,
+			       CASE WHEN to_tsvector('russian', n.body) @@ (SELECT terms FROM search)
+			            THEN replace(replace(ts_headline('russian', n.body, (SELECT terms FROM search),
+			                 'MaxFragments=1, MaxWords=24, MinWords=8'), '<b>', ''), '</b>', '')
+			            ELSE left(n.body, 200)
+			       END,
+			       ` + noteTagsAgg + `, n.updated_at` + filter + `
+			  AND n.search_vector @@ (SELECT terms FROM search)
+			ORDER BY ts_rank(n.search_vector, (SELECT terms FROM search)) DESC, n.updated_at DESC, n.id
+			LIMIT 500`
+		args = append(args, query)
+	}
+	rows, err := s.pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
