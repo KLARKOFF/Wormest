@@ -62,16 +62,25 @@ func (s *Store) ListNotes(ctx context.Context, userID, tag, query string) ([]Not
 	args := []any{userID, tag}
 	if query != "" {
 		sql = `
-			WITH search AS (SELECT plainto_tsquery('russian', $3) AS terms)
+			WITH search AS (
+			    SELECT plainto_tsquery('russian', $3) AS terms,
+			           lower($3::text) AS literal
+			)
 			SELECT n.id, n.title,
 			       CASE WHEN to_tsvector('russian', n.body) @@ (SELECT terms FROM search)
 			            THEN replace(replace(ts_headline('russian', n.body, (SELECT terms FROM search),
 			                 'MaxFragments=1, MaxWords=24, MinWords=8'), '<b>', ''), '</b>', '')
+			            WHEN strpos(lower(n.body), (SELECT literal FROM search)) > 0
+			            THEN substring(n.body FROM greatest(1,
+			                 strpos(lower(n.body), (SELECT literal FROM search)) - 60) FOR 200)
 			            ELSE left(n.body, 200)
 			       END,
 			       ` + noteTagsAgg + `, n.updated_at` + filter + `
-			  AND n.search_vector @@ (SELECT terms FROM search)
-			ORDER BY ts_rank(n.search_vector, (SELECT terms FROM search)) DESC, n.updated_at DESC, n.id
+			  AND (n.search_vector @@ (SELECT terms FROM search)
+			       OR strpos(lower(n.title), (SELECT literal FROM search)) > 0
+			       OR strpos(lower(n.body), (SELECT literal FROM search)) > 0)
+			ORDER BY (strpos(lower(n.title), (SELECT literal FROM search)) > 0) DESC,
+			         ts_rank(n.search_vector, (SELECT terms FROM search)) DESC, n.updated_at DESC, n.id
 			LIMIT 500`
 		args = append(args, query)
 	}
