@@ -32,16 +32,19 @@ export function Layout() {
   const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const requestId = useRef(0);
   const filters = useRef({ tag, query });
 
   useLayoutEffect(() => {
     filters.current = { tag, query };
     requestId.current++;
+    setLoading(true);
   }, [tag, query]);
 
   const reloadNotes = useCallback(async () => {
     const id = ++requestId.current;
+    setLoading(true);
     const { tag, query } = filters.current;
     try {
       const [n, t] = await Promise.all([api.listNotes(tag, query), api.listTags()]);
@@ -52,6 +55,8 @@ export function Layout() {
     } catch (err) {
       if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : "Не удалось загрузить заметки");
+    } finally {
+      if (id === requestId.current) setLoading(false);
     }
   }, []);
 
@@ -82,7 +87,9 @@ export function Layout() {
 
         <form className="note-search" role="search" onSubmit={(event) => {
           event.preventDefault();
-          setQuery(draftQuery.trim());
+          const next = draftQuery.trim();
+          if (next === query) void reloadNotes();
+          else setQuery(next);
         }}>
           <label className="field">
             <span>Поиск по заметкам</span>
@@ -145,7 +152,9 @@ export function Layout() {
           })}
         </ul>
 
-        {notes.length === 0 && !error && (
+        {loading && <p className="sidebar__empty" role="status">Загрузка заметок…</p>}
+
+        {notes.length === 0 && !error && !loading && (
           <p className="sidebar__empty">
             {query
               ? "По запросу ничего не найдено."
