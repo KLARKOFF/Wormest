@@ -1,4 +1,3 @@
-// Точка входа сервера: конфиг → база → миграции → HTTP.
 package main
 
 import (
@@ -26,7 +25,7 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
-	// Ctrl+C или docker stop → аккуратное завершение
+	// Ctrl+C или docker stop
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -49,6 +48,8 @@ func run(log *slog.Logger) error {
 	}
 
 	st := store.New(pool)
+	st.EnableSemantic(os.Getenv("OLLAMA_URL"))
+	go st.RunIndexer(ctx, log)
 	go cleanupSessions(ctx, st, log)
 
 	srv := &http.Server{
