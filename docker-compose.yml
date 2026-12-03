@@ -21,6 +21,7 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-wormest}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-wormest}?sslmode=disable
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-true}
     volumes:
@@ -38,6 +39,25 @@ services:
       - backend
     restart: unless-stopped
 
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["until ollama show bge-m3:567m >/dev/null 2>&1 || ollama pull bge-m3:567m; do sleep 10; done"]
+    depends_on:
+      - ollama
+    restart: on-failure
+
 volumes:
   pgdata:
   files:
+  ollama_models:
