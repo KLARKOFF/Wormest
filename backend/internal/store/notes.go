@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -88,6 +89,36 @@ func (s *Store) ListNotes(ctx context.Context, userID, tag, query string) ([]Not
 	if err != nil {
 		return nil, err
 	}
+	notes, err := collectNotes(rows)
+	if err != nil || query == "" || s.embed == nil {
+		return notes, err
+	}
+	semantic, err := s.semanticNotes(ctx, userID, tag, query)
+	if err != nil {
+		slog.Warn("семантический поиск недоступен", "err", err)
+		return notes, nil
+	}
+	return mergeNotes(notes, semantic), nil
+}
+
+func mergeNotes(notes, semantic []NoteSummary) []NoteSummary {
+	seen := make(map[string]bool, len(notes))
+	for _, n := range notes {
+		seen[n.ID] = true
+	}
+	for _, n := range semantic {
+		if len(notes) >= 500 {
+			break
+		}
+		if !seen[n.ID] {
+			notes = append(notes, n)
+			seen[n.ID] = true
+		}
+	}
+	return notes
+}
+
+func collectNotes(rows pgx.Rows) ([]NoteSummary, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (NoteSummary, error) {
 		var n NoteSummary
 		err := r.Scan(&n.ID, &n.Title, &n.Snippet, &n.Tags, &n.UpdatedAt)
@@ -149,7 +180,7 @@ func (s *Store) UpdateNote(ctx context.Context, userID, noteID string, expectedV
 		err := tx.QueryRow(ctx, `
 			UPDATE notes n
 			SET title = $3, body = $4, document_id = $5, quote_location = $6,
-			    version = version + 1, updated_at = now()
+			    version = version + 1, updated_at = now(), embedding_retry_at = '-infinity'
 			WHERE n.id = $2 AND n.version = $7 AND `+noteCanEdit+`
 			RETURNING n.owner_id`,
 			userID, noteID, in.Title, in.Body, in.DocumentID, in.QuoteLocation, expectedVersion,
