@@ -36,6 +36,10 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("PUT /api/notes/{id}", s.requireUser(s.handleUpdateNote))
 	mux.Handle("DELETE /api/notes/{id}", s.requireUser(s.handleDeleteNote))
 
+	mux.Handle("POST /api/import", s.requireUser(s.handleImport))
+	mux.Handle("GET /api/documents", s.requireUser(s.handleListDocuments))
+	mux.Handle("GET /api/documents/{id}/file", s.requireUser(s.handleDownloadDocument))
+
 	mux.Handle("GET /api/tags", s.requireUser(s.handleListTags))
 
 	return s.recoverPanics(s.logRequests(mux))

@@ -84,6 +84,9 @@ frontend/
 | GET | `/api/notes/{id}` | заметка целиком |
 | PUT | `/api/notes/{id}` | `{title, body, tags, version}` → 200, или 409 с актуальной версией |
 | DELETE | `/api/notes/{id}` | удалить (только владелец) |
+| POST | `/api/import?name=имя_файла` | сырое содержимое (`application/octet-stream`) → заметка для Markdown или метаданные PDF/EPUB |
+| GET | `/api/documents` | список PDF и EPUB текущего пользователя |
+| GET | `/api/documents/{id}/file` | скачать документ (только владелец) |
 | GET | `/api/tags` | теги с количеством заметок |
 | GET | `/api/health` | проверка, что сервер жив |
 
