@@ -34,6 +34,14 @@ export type NoteInput = {
 
 export type TagCount = { name: string; count: number };
 
+export type LibraryDocument = {
+  id: string;
+  title: string;
+  kind: "pdf" | "epub";
+  fileSize: number;
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   status: number;
   data: unknown;
@@ -45,12 +53,16 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const isFile = body instanceof Blob;
   const res = await fetch(`/api${path}`, {
     method,
+    signal,
     credentials: "same-origin",
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: body === undefined ? undefined : {
+      "Content-Type": isFile ? "application/octet-stream" : "application/json",
+    },
+    body: isFile ? body : JSON.stringify(body),
   });
 
   if (res.status === 204) return undefined as T;
@@ -85,6 +97,11 @@ export const api = {
   updateNote: (id: string, input: NoteInput, version: number) =>
     request<Note>("PUT", `/notes/${id}`, { ...input, version }),
   deleteNote: (id: string) => request<void>("DELETE", `/notes/${id}`),
+
+  importFile: (file: File, signal: AbortSignal) =>
+    request<Note | LibraryDocument>("POST", `/import?${new URLSearchParams({ name: file.name })}`, file, signal),
+  listDocuments: () => request<LibraryDocument[]>("GET", "/documents"),
+  documentDownloadUrl: (id: string) => `/api/documents/${id}/file`,
 
   listTags: () => request<TagCount[]>("GET", "/tags"),
 };
