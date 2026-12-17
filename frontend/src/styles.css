@@ -361,3 +361,12 @@ a { color: inherit; }
   overflow: auto;
 }
 .sidebar__section[hidden] { display: none; }
+.document-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
