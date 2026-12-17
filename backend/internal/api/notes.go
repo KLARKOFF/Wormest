@@ -10,9 +10,8 @@ import (
 
 func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request, u store.User) {
 	tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tag")))
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len([]rune(query)) > 300 {
-		writeError(w, http.StatusBadRequest, "Поисковый запрос длиннее 300 символов")
+	query, ok := searchQuery(w, r)
+	if !ok {
 		return
 	}
 	notes, err := s.store.ListNotes(r.Context(), u.ID, tag, query)

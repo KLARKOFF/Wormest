@@ -11,7 +11,17 @@ import (
 )
 
 func (s *Server) handleListDocuments(w http.ResponseWriter, r *http.Request, u store.User) {
-	documents, err := s.store.ListDocuments(r.Context(), u.ID)
+	query, ok := searchQuery(w, r)
+	if !ok {
+		return
+	}
+	var documents []store.Document
+	var err error
+	if query == "" {
+		documents, err = s.store.ListDocuments(r.Context(), u.ID)
+	} else {
+		documents, err = s.store.SearchDocuments(r.Context(), u.ID, query)
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return
