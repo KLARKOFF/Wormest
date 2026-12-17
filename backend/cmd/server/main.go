@@ -50,6 +50,8 @@ func run(log *slog.Logger) error {
 	st := store.New(pool)
 	st.EnableSemantic(os.Getenv("OLLAMA_URL"))
 	go st.RunIndexer(ctx, log)
+	go st.RunDocumentTextIndexer(ctx, log, cfg.StorageDir)
+	go st.RunDocumentEmbeddingIndexer(ctx, log)
 	go cleanupSessions(ctx, st, log)
 
 	srv := &http.Server{
