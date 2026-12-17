@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Outlet, useMatch, useNavigate, useOutletContext } from "react-router";
-import { api, type LibraryDocument, type NoteSummary, type TagCount } from "../api";
+import { api, type NoteSummary, type TagCount } from "../api";
 import { useAuth } from "../auth";
+import { DocumentLibrary } from "./DocumentLibrary";
 import { FileImport } from "./FileImport";
 
 type LayoutContext = {
@@ -14,13 +15,6 @@ export function useLayout() {
 }
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" });
-const sizeFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
-
-function documentSize(bytes: number) {
-  if (bytes >= 1024 ** 2) return `${sizeFormat.format(bytes / 1024 ** 2)} МБ`;
-  if (bytes >= 1024) return `${sizeFormat.format(bytes / 1024)} КБ`;
-  return `${bytes} Б`;
-}
 
 /** Первая строка текста без markdown-разметки — для превью в списке. */
 function previewLine(snippet: string): string {
@@ -35,9 +29,7 @@ export function Layout() {
   const activeId = match?.params.id;
 
   const [section, setSection] = useState<"notes" | "documents">("notes");
-  const [documents, setDocuments] = useState<LibraryDocument[]>([]);
-  const [documentsError, setDocumentsError] = useState("");
-  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [documentRevision, setDocumentRevision] = useState(0);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [tags, setTags] = useState<TagCount[]>([]);
   const [tag, setTag] = useState("");
@@ -46,7 +38,6 @@ export function Layout() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const requestId = useRef(0);
-  const documentsRequestId = useRef(0);
   const filters = useRef({ tag, query });
 
   useLayoutEffect(() => {
@@ -77,30 +68,10 @@ export function Layout() {
     void reloadNotes();
   }, [reloadNotes, tag, query]);
 
-  const reloadDocuments = useCallback(async () => {
-    const id = ++documentsRequestId.current;
-    setDocumentsLoading(true);
-    try {
-      const items = await api.listDocuments();
-      if (id !== documentsRequestId.current) return;
-      setDocuments(items);
-      setDocumentsError("");
-    } catch (err) {
-      if (id !== documentsRequestId.current) return;
-      setDocumentsError(err instanceof Error ? err.message : "Не удалось загрузить документы");
-    } finally {
-      if (id === documentsRequestId.current) setDocumentsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (section === "documents") void reloadDocuments();
-  }, [section, reloadDocuments]);
-
   const onImported = useCallback(({ notes, documents }: { notes: number; documents: number }) => {
     if (notes > 0) void reloadNotes();
-    if (documents > 0) void reloadDocuments();
-  }, [reloadNotes, reloadDocuments]);
+    if (documents > 0) setDocumentRevision((revision) => revision + 1);
+  }, [reloadNotes]);
 
   // Если выбранный тег исчез (последнюю заметку с ним удалили), сбрасываем фильтр
   useEffect(() => {
@@ -212,34 +183,7 @@ export function Layout() {
           )}
         </div>
 
-        {section === "documents" && (
-          <div className="sidebar__section">
-            {documentsError && (
-              <p className="notice notice--error" role="alert">
-                {documentsError}{" "}
-                <button type="button" className="btn" onClick={() => void reloadDocuments()}>Повторить</button>
-              </p>
-            )}
-            {documentsLoading && <p className="sidebar__empty" role="status">Загрузка документов…</p>}
-            {!documentsLoading && !documentsError && documents.length === 0 && (
-              <p className="sidebar__empty">Документов пока нет. Добавьте PDF или EPUB.</p>
-            )}
-            {documents.length > 0 && (
-              <ul className="note-list">
-                {documents.map((doc) => (
-                  <li key={doc.id}>
-                    <a className="note-item" href={api.documentDownloadUrl(doc.id)} download>
-                      <span className="note-item__title">{doc.title}</span>
-                      <span className="note-item__meta">
-                        {doc.kind.toUpperCase()} · {documentSize(doc.fileSize)} · Скачать
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        <DocumentLibrary active={section === "documents"} revision={documentRevision} />
 
         <footer className="sidebar__foot">
           <span className="sidebar__user">{user?.displayName}</span>

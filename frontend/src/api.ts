@@ -40,6 +40,9 @@ export type LibraryDocument = {
   kind: "pdf" | "epub";
   fileSize: number;
   createdAt: string;
+  status: "uploaded" | "processing" | "ready" | "failed";
+  match?: "literal" | "fulltext" | "semantic";
+  snippet?: string;
 };
 
 export class ApiError extends Error {
@@ -100,7 +103,9 @@ export const api = {
 
   importFile: (file: File, signal: AbortSignal) =>
     request<Note | LibraryDocument>("POST", `/import?${new URLSearchParams({ name: file.name })}`, file, signal),
-  listDocuments: () => request<LibraryDocument[]>("GET", "/documents"),
+  listDocuments: (query: string, signal: AbortSignal) =>
+    request<LibraryDocument[]>("GET", query ? `/documents?${new URLSearchParams({ q: query })}` : "/documents",
+      undefined, signal),
   documentDownloadUrl: (id: string) => `/api/documents/${id}/file`,
 
   listTags: () => request<TagCount[]>("GET", "/tags"),
