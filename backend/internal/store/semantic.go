@@ -15,10 +15,14 @@ func (s *Store) RunIndexer(ctx context.Context, log *slog.Logger) {
 	if s.embed == nil {
 		return
 	}
+	runIndexLoop(ctx, log, "индексация заметок", s.indexNext)
+}
+
+func runIndexLoop(ctx context.Context, log *slog.Logger, action string, next func(context.Context) (bool, error)) {
 	for ctx.Err() == nil {
-		worked, err := s.indexNext(ctx)
+		worked, err := next(ctx)
 		if err != nil && ctx.Err() == nil {
-			log.Warn("индексация заметок", "err", err)
+			log.Warn(action, "err", err)
 		}
 		if worked && err == nil {
 			continue
