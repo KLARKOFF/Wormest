@@ -61,23 +61,7 @@ npm run dev
 
 Vite откроется на `http://localhost:5173` и проксирует `/api` на `:8080`.
 
-## Структура
-
-```
-backend/
-  cmd/server/main.go          точка входа: конфиг → база → миграции → HTTP
-  internal/config/            настройки из переменных окружения
-  internal/db/                пул соединений и миграции (goose, вшиты в бинарник)
-  internal/db/migrations/     SQL-схема
-  internal/store/             все SQL-запросы
-  internal/api/               маршруты, проверка входа, хендлеры
-frontend/
-  src/api.ts                  клиент REST API и типы
-  src/auth.tsx                состояние входа
-  src/pages/                  экраны: вход, список, редактор
-  src/styles.css              оформление и токены цветов
-  nginx.conf                  раздача статики и прокси /api в Docker
-```
+## Миграции
 
 Новая миграция — новый файл `backend/internal/db/migrations/0000N_что_меняем.sql`.
 Старые миграции не редактируются.
