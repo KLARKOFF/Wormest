@@ -52,18 +52,23 @@ export function Layout() {
     if (activeId) setSection("notes");
   }, [location.key, documentId, activeId]);
 
+  useLayoutEffect(() => {
+    if (home && !libraryOpen && location.state?.focusSearch) {
+      document.getElementById("library-search")?.focus();
+    }
+  }, [home, libraryOpen, location]);
+
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.code !== "KeyK") return;
       event.preventDefault();
       event.stopPropagation();
-      setLibraryOpen(false);
-      if (!home) navigate("/");
-      requestAnimationFrame(() => document.getElementById("library-search")?.focus());
+      if (home && !libraryOpen) document.getElementById("library-search")?.focus();
+      else navigate("/", { state: { focusSearch: true } });
     };
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
-  }, [home, navigate]);
+  }, [home, libraryOpen, navigate]);
 
   useLayoutEffect(() => {
     filters.current = { tag };

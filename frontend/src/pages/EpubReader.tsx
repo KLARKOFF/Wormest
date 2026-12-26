@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { BlobReader, BlobWriter, TextWriter, ZipReader, type FileEntry } from "@zip.js/zip.js";
 import DOMPurify from "dompurify";
 import { highlight, type ReaderProps } from "./reader";
@@ -84,6 +85,7 @@ async function renderChapter(book: Book, page: number, doc: Document, urls: stri
 }
 
 export default function EpubReader({ url, page, scale, hit, onCount }: ReaderProps) {
+  const navigate = useNavigate();
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
@@ -120,6 +122,13 @@ export default function EpubReader({ url, page, scale, hit, onCount }: ReaderPro
     iframe.onload = async () => {
       const doc = iframe.contentDocument;
       if (!doc || signal.aborted) return;
+      // Нажатия клавиш внутри iframe не всплывают в окно приложения.
+      doc.addEventListener("keydown", event => {
+        if ((event.ctrlKey || event.metaKey) && event.code === "KeyK") {
+          event.preventDefault();
+          navigate("/", { state: { focusSearch: true } });
+        }
+      }, { signal });
       try {
         await renderChapter(book, page, doc, urls, signal);
         doc.documentElement.style.fontSize = `${scale * 112.5}%`;
@@ -134,7 +143,7 @@ export default function EpubReader({ url, page, scale, hit, onCount }: ReaderPro
       iframe.onload = null;
       urls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [book, page, scale, hit]);
+  }, [book, page, scale, hit, navigate]);
 
   return <>
     {error && <p className="notice notice--error" role="alert">{error}</p>}
