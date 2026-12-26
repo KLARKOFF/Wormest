@@ -22,7 +22,7 @@ const parseTags = (text: string) =>
 
 const toDraft = (n: Note): Draft => ({ title: n.title, body: n.body, tagsText: n.tags.join(", ") });
 
-export function NoteEditor() {
+export default function NoteEditor() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const { reloadNotes } = useLayout();

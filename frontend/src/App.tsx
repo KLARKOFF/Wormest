@@ -1,9 +1,11 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
 import { Layout } from "./pages/Layout";
-import { NoteEditor } from "./pages/NoteEditor";
 import { DocumentReader } from "./pages/DocumentReader";
+
+const NoteEditor = lazy(() => import("./pages/NoteEditor"));
 
 export function App() {
   const { user, loading } = useAuth();
@@ -24,7 +26,7 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={null} />
-        <Route path="notes/:id" element={<NoteEditor />} />
+        <Route path="notes/:id" element={<Suspense fallback={<p role="status">Открываю заметку…</p>}><NoteEditor /></Suspense>} />
         <Route path="documents/:id" element={<DocumentReader />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
