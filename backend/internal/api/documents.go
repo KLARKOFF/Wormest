@@ -29,19 +29,33 @@ func (s *Server) handleListDocuments(w http.ResponseWriter, r *http.Request, u s
 	writeJSON(w, http.StatusOK, documents)
 }
 
-func (s *Server) handleDownloadDocument(w http.ResponseWriter, r *http.Request, u store.User) {
+func (s *Server) document(w http.ResponseWriter, r *http.Request, u store.User) (store.Document, string, bool) {
 	id := r.PathValue("id")
 	if !store.ValidID(id) {
 		writeError(w, http.StatusNotFound, "Документ не найден")
-		return
+		return store.Document{}, "", false
 	}
 	doc, path, err := s.store.GetDocumentFile(r.Context(), u.ID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "Документ не найден")
-		return
+		return store.Document{}, "", false
 	}
 	if err != nil {
 		s.internalError(w, r, err)
+		return store.Document{}, "", false
+	}
+	return doc, path, true
+}
+
+func (s *Server) handleGetDocument(w http.ResponseWriter, r *http.Request, u store.User) {
+	if doc, _, ok := s.document(w, r, u); ok {
+		writeJSON(w, http.StatusOK, doc)
+	}
+}
+
+func (s *Server) handleDownloadDocument(w http.ResponseWriter, r *http.Request, u store.User) {
+	doc, path, ok := s.document(w, r, u)
+	if !ok {
 		return
 	}
 	file, err := os.OpenInRoot(s.cfg.StorageDir, path)
@@ -50,7 +64,7 @@ func (s *Server) handleDownloadDocument(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if err != nil {
-		s.internalError(w, r, fmt.Errorf("открытие файла документа %s: %w", id, err))
+		s.internalError(w, r, fmt.Errorf("открытие файла документа %s: %w", doc.ID, err))
 		return
 	}
 	defer file.Close()

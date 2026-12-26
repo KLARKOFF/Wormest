@@ -131,7 +131,9 @@ export const api = {
   listDocuments: (query: string, signal: AbortSignal) =>
     request<LibraryDocument[]>("GET", query ? `/documents?${new URLSearchParams({ q: query })}` : "/documents",
       undefined, signal),
-  documentDownloadUrl: (id: string) => `/api/documents/${id}/file`,
+  getDocument: (id: string, signal: AbortSignal) =>
+    request<LibraryDocument>("GET", `/documents/${encodeURIComponent(id)}`, undefined, signal),
+  documentDownloadUrl: (id: string) => `/api/documents/${encodeURIComponent(id)}/file`,
 
   listTags: () => request<TagCount[]>("GET", "/tags"),
 };
