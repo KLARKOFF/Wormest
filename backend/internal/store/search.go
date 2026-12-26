@@ -12,6 +12,7 @@ import (
 type SearchResponse struct {
 	Items               []*SearchResult `json:"items"`
 	SemanticUnavailable bool            `json:"semanticUnavailable,omitempty"`
+	Indexing            bool            `json:"indexing,omitempty"`
 	Truncated           bool            `json:"truncated,omitempty"`
 }
 
@@ -76,6 +77,20 @@ func (s *Store) Search(ctx context.Context, userID, query, scope, tag string, mo
 	}
 	if !modes.Literal && !modes.Fulltext && vector == nil {
 		return out, nil
+	}
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM documents d WHERE d.owner_id=$1 AND d.kind IN ('pdf','epub')
+		  AND $2 <> 'notes' AND $3 = ''
+		  AND (d.status IN ('uploaded','processing') OR ($4 AND d.status='ready' AND EXISTS (
+		    SELECT 1 FROM chunks c WHERE c.document_id=d.id AND c.embedding IS NULL)))
+	) OR EXISTS (
+		SELECT 1 FROM notes n WHERE $4 AND $2 <> 'documents' AND `+noteCanRead+`
+		  AND n.embedding_version IS DISTINCT FROM n.version
+		  AND ($3 = '' OR EXISTS (SELECT 1 FROM note_tags nt JOIN tags t ON t.id=nt.tag_id
+		                           WHERE nt.note_id=n.id AND t.name=$3))
+	)`, userID, scope, tag, vector != nil).Scan(&out.Indexing)
+	if err != nil {
+		return out, err
 	}
 	rows, err := s.pool.Query(ctx, searchSQL, userID, query, modes.Literal, modes.Fulltext, vector, scope, tag)
 	if err != nil {

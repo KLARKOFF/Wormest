@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, type Mode, type SearchHit, type SearchResponse, type SearchResult, type TagCount } from "../api";
 
@@ -60,7 +60,6 @@ export function Search({ tags, results, setResults }: Props) {
   const [tag, setTag] = useState("");
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setResults(undefined);
@@ -90,7 +89,7 @@ export function Search({ tags, results, setResults }: Props) {
         setQuery(draft.trim());
       }}>
         <div className="query-bar">
-          <input type="search" id="library-search" ref={input} maxLength={300} value={draft}
+          <input type="search" id="library-search" maxLength={300} value={draft}
             aria-label="Поиск по библиотеке" placeholder="Введите цитату или опишите мысль…"
             onChange={event => {
               setDraft(event.target.value);
@@ -131,6 +130,9 @@ export function Search({ tags, results, setResults }: Props) {
       </form>
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       {query && !results && !error && <p role="status">Ищу…</p>}
+      {results?.indexing && <p className="notice notice--conflict" role="status">
+        Часть материалов ещё индексируется. Повторите поиск позже, чтобы увидеть новые совпадения.
+      </p>}
       {results?.semanticUnavailable && <p className="notice notice--conflict" role="status">
         Семантический поиск временно недоступен. {active.length > 1 ? "Показаны совпадения из остальных выбранных режимов." : "Попробуйте позже или включите другой режим."}
       </p>}

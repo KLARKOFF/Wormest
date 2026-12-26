@@ -71,7 +71,7 @@ func TestSearchModes(t *testing.T) {
 		if m.Fulltext {
 			want++
 		}
-		if len(got.Items) != want || got.SemanticUnavailable {
+		if len(got.Items) != want || got.SemanticUnavailable || got.Indexing != m.Semantic {
 			t.Fatalf("%d: %+v", mask, got)
 		}
 		for _, item := range got.Items {

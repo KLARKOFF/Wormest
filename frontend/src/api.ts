@@ -54,6 +54,7 @@ export type SearchResult = {
 export type SearchResponse = {
   items: SearchResult[];
   semanticUnavailable?: boolean;
+  indexing?: boolean;
   truncated?: boolean;
 };
 
