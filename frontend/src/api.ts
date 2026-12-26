@@ -34,6 +34,29 @@ export type NoteInput = {
 
 export type TagCount = { name: string; count: number };
 
+export type Mode = "literal" | "fulltext" | "semantic";
+export type SearchHit = {
+  modes: Mode[];
+  inTitle?: boolean;
+  page?: number;
+  offset: number;
+  before?: string;
+  text: string;
+  after?: string;
+};
+export type SearchResult = {
+  id: string;
+  title: string;
+  kind: "note" | "pdf" | "epub";
+  hits: SearchHit[];
+  truncated?: boolean;
+};
+export type SearchResponse = {
+  items: SearchResult[];
+  semanticUnavailable?: boolean;
+  truncated?: boolean;
+};
+
 export type LibraryDocument = {
   id: string;
   title: string;
@@ -82,6 +105,8 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 }
 
 export const api = {
+  search: (params: URLSearchParams, signal: AbortSignal) =>
+    request<SearchResponse>("GET", `/search?${params}`, undefined, signal),
   me: () => request<User>("GET", "/auth/me"),
   login: (email: string, password: string) =>
     request<User>("POST", "/auth/login", { email, password }),

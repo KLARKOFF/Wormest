@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Outlet, useMatch, useNavigate, useOutletContext } from "react-router";
-import { api, type NoteSummary, type TagCount } from "../api";
+import { Link, Outlet, useLocation, useMatch, useNavigate, useOutletContext } from "react-router";
+import { api, type NoteSummary, type SearchResponse, type SearchResult, type TagCount } from "../api";
 import { useAuth } from "../auth";
 import { DocumentLibrary } from "./DocumentLibrary";
 import { FileImport } from "./FileImport";
+import { Search } from "./Search";
 
 type LayoutContext = {
   reloadNotes: () => Promise<void>;
-  createNote: () => Promise<void>;
+  result?: SearchResult;
 };
 
 export function useLayout() {
@@ -27,31 +28,55 @@ export function Layout() {
   const navigate = useNavigate();
   const match = useMatch("/notes/:id");
   const activeId = match?.params.id;
+  const documentId = useMatch("/documents/:id")?.params.id;
+  const location = useLocation();
+  const home = location.pathname === "/";
+  const [results, setResults] = useState<SearchResponse>();
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const result = location.state?.hit != null ? results?.items.find(i =>
+    i.kind === "note" ? i.id === activeId : i.id === documentId) : undefined;
 
   const [section, setSection] = useState<"notes" | "documents">("notes");
   const [documentRevision, setDocumentRevision] = useState(0);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [tags, setTags] = useState<TagCount[]>([]);
   const [tag, setTag] = useState("");
-  const [draftQuery, setDraftQuery] = useState("");
-  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const requestId = useRef(0);
-  const filters = useRef({ tag, query });
+  const filters = useRef({ tag });
 
   useLayoutEffect(() => {
-    filters.current = { tag, query };
+    setLibraryOpen(false);
+    if (documentId) setSection("documents");
+    if (activeId) setSection("notes");
+  }, [location.key, documentId, activeId]);
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.code !== "KeyK") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLibraryOpen(false);
+      if (!home) navigate("/");
+      requestAnimationFrame(() => document.getElementById("library-search")?.focus());
+    };
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, [home, navigate]);
+
+  useLayoutEffect(() => {
+    filters.current = { tag };
     requestId.current++;
     setLoading(true);
-  }, [tag, query]);
+  }, [tag]);
 
   const reloadNotes = useCallback(async () => {
     const id = ++requestId.current;
     setLoading(true);
-    const { tag, query } = filters.current;
+    const { tag } = filters.current;
     try {
-      const [n, t] = await Promise.all([api.listNotes(tag, query), api.listTags()]);
+      const [n, t] = await Promise.all([api.listNotes(tag, ""), api.listTags()]);
       if (id !== requestId.current) return;
       setNotes(n);
       setTags(t);
@@ -66,7 +91,7 @@ export function Layout() {
 
   useEffect(() => {
     void reloadNotes();
-  }, [reloadNotes, tag, query]);
+  }, [reloadNotes, tag]);
 
   const onImported = useCallback(({ notes, documents }: { notes: number; documents: number }) => {
     if (notes > 0) void reloadNotes();
@@ -86,7 +111,7 @@ export function Layout() {
   }, [navigate, reloadNotes, tag]);
 
   return (
-    <div className={`shell ${activeId ? "shell--note-open" : ""}`}>
+    <div className={`shell ${libraryOpen ? "shell--library" : ""}`}>
       <aside className="sidebar">
         <header className="sidebar__head">
           <Link to="/" className="brand">Wormest</Link>
@@ -95,6 +120,7 @@ export function Layout() {
           </button>
         </header>
 
+        <Link className="btn search-link" to="/">Поиск по библиотеке <kbd>Ctrl K</kbd></Link>
         <FileImport onImported={onImported} />
 
         <nav className="library-nav" aria-label="Материалы">
@@ -105,26 +131,6 @@ export function Layout() {
         </nav>
 
         <div className="sidebar__section" hidden={section !== "notes"}>
-          <form className="note-search" role="search" onSubmit={(event) => {
-            event.preventDefault();
-            const next = draftQuery.trim();
-            if (next === query) void reloadNotes();
-            else setQuery(next);
-          }}>
-            <label className="field">
-              <span>Поиск по заметкам</span>
-              <input type="search" value={draftQuery} maxLength={300}
-                onChange={(event) => setDraftQuery(event.target.value)} />
-            </label>
-            <div className="note-search__actions">
-              <button type="submit" className="btn">Найти</button>
-              {query && <button type="button" className="btn btn--quiet" onClick={() => {
-                setDraftQuery("");
-                setQuery("");
-              }}>Сбросить</button>}
-            </div>
-          </form>
-
           {tags.length > 0 && (
             <nav className="tags" aria-label="Фильтр по тегам">
               <button
@@ -151,7 +157,7 @@ export function Layout() {
 
           <ul className="note-list">
             {notes.map((n) => {
-              const snippet = previewLine(query ? n.snippet.replace(/\s+/g, " ") : n.snippet);
+              const snippet = previewLine(n.snippet);
               return (
                 <li key={n.id}>
                   <Link
@@ -176,9 +182,7 @@ export function Layout() {
 
           {notes.length === 0 && !error && !loading && (
             <p className="sidebar__empty">
-              {query
-                ? "По запросу ничего не найдено."
-                : tag ? `С тегом «${tag}» заметок нет.` : "Заметок пока нет. Создайте первую."}
+              {tag ? `С тегом «${tag}» заметок нет.` : "Заметок пока нет. Создайте первую."}
             </p>
           )}
         </div>
@@ -191,8 +195,13 @@ export function Layout() {
         </footer>
       </aside>
 
-      <main className="main">
-        <Outlet context={{ reloadNotes, createNote } satisfies LayoutContext} />
+      {/* Оставляем выдачу на месте, чтобы сохранять прокрутку и раскрытые фрагменты. */}
+      <main className="main" hidden={!home}>
+        <button className="btn mobile-library" onClick={() => setLibraryOpen(true)}>Библиотека</button>
+        <Search tags={tags} results={results} setResults={setResults} />
+      </main>
+      <main className="main" hidden={home} key={activeId ?? documentId}>
+        <Outlet context={{ reloadNotes, result } satisfies LayoutContext} />
       </main>
     </div>
   );
