@@ -71,6 +71,9 @@ func (c *Client) Embed(ctx context.Context, texts []string) ([]string, error) {
 	return vectors, nil
 }
 
+// ChunkStep задаёт также смещение фрагмента при переходе из поиска.
+const ChunkStep = 850
+
 func Split(title, body string) []string {
 	title = strings.TrimSpace(title)
 	body = strings.TrimSpace(body)
@@ -82,7 +85,7 @@ func Split(title, body string) []string {
 	}
 	r := []rune(body)
 	var parts []string
-	for start := 0; start < len(r); start += 850 {
+	for start := 0; start < len(r); start += ChunkStep {
 		end := min(start+1000, len(r))
 		parts = append(parts, strings.TrimSpace(title+"\n"+string(r[start:end])))
 		if end == len(r) {
