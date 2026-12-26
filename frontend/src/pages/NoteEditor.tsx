@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorView } from "@codemirror/view";
+import { Decoration, EditorView } from "@codemirror/view";
 import { api, conflictNote, ApiError, type Note } from "../api";
 import { markdownHighlighting } from "../editorTheme";
 import { useLayout } from "./Layout";
+import { nearest, useHits } from "./HitNavigation";
 
 // Расширения создаются один раз: иначе CodeMirror пересоздавал бы их на каждый рендер
 const extensions = [markdown(), markdownHighlighting, EditorView.lineWrapping];
@@ -25,11 +26,40 @@ export function NoteEditor() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const { reloadNotes } = useLayout();
+  const { hit, bar } = useHits();
+  const [view, setView] = useState<EditorView>();
+  const titleRef = useRef<HTMLTextAreaElement>(null);
 
   const [draft, setDraft] = useState<Draft>({ title: "", body: "", tagsText: "" });
   const [status, setStatus] = useState<Status>("loading");
   const [serverNote, setServerNote] = useState<Note | null>(null);
   const [errorText, setErrorText] = useState("");
+
+  const range = useMemo(() => {
+    if (!hit) return;
+    const text = (hit.inTitle ? draft.title : draft.body).replace(/\r\n?/g, "\n");
+    const word = hit.text.replace(/\r\n?/g, "\n");
+    const from = nearest(text, word, hit.offset);
+    if (from >= 0) return { from, to: from + word.length };
+  }, [hit, draft.body, draft.title]);
+  const editorExtensions = useMemo(() => {
+    if (!range || hit?.inTitle) return extensions;
+    const mark = Decoration.mark({ class: hit?.modes[0] === "semantic" ? "meaning" : "found" });
+    return [...extensions, EditorView.decorations.of(Decoration.set([mark.range(range.from, range.to)]))];
+  }, [range, hit]);
+  const loading = status === "loading";
+  useEffect(() => {
+    if (!hit || !view || loading) return;
+    const frame = requestAnimationFrame(() => {
+      if (hit.inTitle) {
+        titleRef.current?.scrollIntoView({ block: "center" });
+      } else if (range && range.to <= view.state.doc.length) {
+        view.dispatch({ effects: EditorView.scrollIntoView(range.from, { y: "center" }) });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+    // При наборе текста не перехватываем прокрутку.
+  }, [hit, view, loading]);
 
   // Refs — чтобы таймер автосохранения и запросы видели свежие значения, а не замыкание
   const draftRef = useRef(draft);
@@ -183,7 +213,8 @@ export function NoteEditor() {
   return (
     <article className="editor" aria-busy={status === "loading"}>
       <div className="editor__bar">
-        <Link to="/" className="editor__back">Все заметки</Link>
+        {!bar && <Link to="/" className="editor__back">К поиску</Link>}
+        {bar}
         <span className="editor__status" role="status">{statusText(status)}</span>
         <button className="btn btn--quiet" onClick={() => void remove()}>Удалить</button>
       </div>
@@ -201,8 +232,9 @@ export function NoteEditor() {
         <p className="notice notice--error" role="alert">{errorText}</p>
       )}
 
-      <textarea
-        className="editor__title"
+      {hit && !loading && !range && <small>Текст изменился. Найденный фрагмент: {hit.text}</small>}
+      <textarea ref={titleRef}
+        className={`editor__title ${hit?.inTitle && range ? "found" : ""}`}
         rows={1}
         placeholder="Без названия"
         value={draft.title}
@@ -218,11 +250,12 @@ export function NoteEditor() {
         onChange={(e) => update({ tagsText: e.target.value })}
         aria-label="Теги"
       />
-      <CodeMirror
+      {!loading && <CodeMirror
         className="editor__body"
         value={draft.body}
         onChange={(value) => update({ body: value })}
-        extensions={extensions}
+        onCreateEditor={setView}
+        extensions={editorExtensions}
         basicSetup={{
           lineNumbers: false,
           foldGutter: false,
@@ -232,7 +265,7 @@ export function NoteEditor() {
         }}
         placeholder="Пишите в markdown…"
         theme="none"
-      />
+      />}
     </article>
   );
 }

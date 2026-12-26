@@ -259,7 +259,12 @@ a { color: inherit; }
   padding: 0.5rem 0;
   background: var(--surface);
 }
-.editor__back { display: none; color: var(--ink-soft); text-decoration: none; }
+.editor__bar { flex-wrap: wrap; }
+.editor__back { color: var(--ink-soft); text-decoration: none; }
+.hit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; font-size: .88rem; }
+.hit-bar a { color: var(--accent); }
+.hit-bar .btn { padding: .3rem .6rem; margin-left: .2rem; }
+.editor__title.found { background: var(--marker); }
 .editor__status { margin-left: auto; font-size: 0.85rem; color: var(--ink-soft); }
 
 .editor__title,

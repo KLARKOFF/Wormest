@@ -69,7 +69,12 @@ export function Search({ tags, results, setResults }: Props) {
     const controller = new AbortController();
     const params = new URLSearchParams({ q: query, modes: active.join(","), scope, tag });
     api.search(params, controller.signal).then(data => {
-      if (!controller.signal.aborted) setResults(data);
+      if (controller.signal.aborted) return;
+      for (const item of data.items) {
+        item.hits.sort((a, b) => Number(!!b.inTitle) - Number(!!a.inTitle)
+          || (a.page ?? 0) - (b.page ?? 0) || a.offset - b.offset);
+      }
+      setResults(data);
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });
