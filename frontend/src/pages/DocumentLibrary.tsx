@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NavLink } from "react-router";
 import { api, type LibraryDocument } from "../api";
 
 type Props = { active: boolean; revision: number };
@@ -68,15 +69,16 @@ export function DocumentLibrary({ active, revision }: Props) {
       {documents.length > 0 && (
         <ul className="note-list">
           {documents.map((doc) => (
-            <li key={doc.id}>
-              <a className="note-item" href={api.documentDownloadUrl(doc.id)} download>
+            <li className="document-row" key={doc.id}>
+              <NavLink className="note-item" to={`/documents/${doc.id}`}>
                 <span className="note-item__title">{doc.title}</span>
                 <span className="note-item__meta">
-                  {doc.kind.toUpperCase()} · {documentSize(doc.fileSize)} · Скачать
+                  {doc.kind.toUpperCase()} · {documentSize(doc.fileSize)}
                 </span>
                 {pending(doc) && <span className="note-item__meta">Текст индексируется…</span>}
                 {doc.status === "failed" && <span className="note-item__meta">Текст недоступен. Поиск только по имени.</span>}
-              </a>
+              </NavLink>
+              <a className="download" href={api.documentDownloadUrl(doc.id)} download>Скачать</a>
             </li>
           ))}
         </ul>

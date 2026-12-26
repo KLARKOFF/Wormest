@@ -3,6 +3,7 @@ import { useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
 import { Layout } from "./pages/Layout";
 import { NoteEditor } from "./pages/NoteEditor";
+import { DocumentReader } from "./pages/DocumentReader";
 
 export function App() {
   const { user, loading } = useAuth();
@@ -24,6 +25,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={null} />
         <Route path="notes/:id" element={<NoteEditor />} />
+        <Route path="documents/:id" element={<DocumentReader />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
