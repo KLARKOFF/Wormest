@@ -30,6 +30,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/me", s.requireUser(s.handleMe))
 
+	mux.Handle("GET /api/search", s.requireUser(s.handleSearch))
 	mux.Handle("GET /api/notes", s.requireUser(s.handleListNotes))
 	mux.Handle("POST /api/notes", s.requireUser(s.handleCreateNote))
 	mux.Handle("GET /api/notes/{id}", s.requireUser(s.handleGetNote))
