@@ -22,10 +22,12 @@ func (s *Store) RunDocumentTextIndexer(ctx context.Context, log *slog.Logger, st
 
 func (s *Store) indexNextDocumentText(ctx context.Context, storageDir string) (bool, error) {
 	var id, file, kind string
+	var backfill bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, file_path, kind FROM documents
-		WHERE kind IN ('pdf', 'epub') AND status = 'uploaded' AND search_retry_at <= now()
-		ORDER BY search_retry_at, created_at, id LIMIT 1`).Scan(&id, &file, &kind)
+		SELECT id, file_path, kind, status = 'ready' FROM documents
+		WHERE kind IN ('pdf', 'epub') AND search_retry_at <= now()
+		  AND (status = 'uploaded' OR (status = 'ready' AND section_starts IS NULL))
+		ORDER BY status = 'ready', search_retry_at, created_at, id LIMIT 1`).Scan(&id, &file, &kind, &backfill)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -34,7 +36,7 @@ func (s *Store) indexNextDocumentText(ctx context.Context, storageDir string) (b
 	}
 
 	extractCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	text, extractErr := documenttext.Extract(extractCtx, storageDir, file, kind)
+	doc, extractErr := documenttext.Extract(extractCtx, storageDir, file, kind)
 	cancel()
 	if ctx.Err() != nil {
 		return false, ctx.Err()
@@ -42,25 +44,34 @@ func (s *Store) indexNextDocumentText(ctx context.Context, storageDir string) (b
 	if errors.Is(extractErr, exec.ErrNotFound) {
 		_, retryErr := s.pool.Exec(ctx, `
 			UPDATE documents SET search_retry_at = now() + interval '5 minutes'
-			WHERE id = $1 AND status = 'uploaded'`, id)
+			WHERE id = $1 AND section_starts IS NULL`, id)
 		return true, errors.Join(extractErr, retryErr)
 	}
 
+	if backfill {
+		// Даже при ошибке не удаляем старый текст и не блокируем поиск.
+		if extractErr != nil {
+			doc.Starts = []int32{}
+		}
+		_, err := s.pool.Exec(ctx, `UPDATE documents SET section_starts = $2
+			WHERE id = $1 AND section_starts IS NULL`, id, doc.Starts)
+		return true, errors.Join(extractErr, err)
+	}
 	status, message := "ready", ""
 	if extractErr != nil {
 		status, message = "failed", "Не удалось извлечь текст"
-	} else if text == "" {
+	} else if doc.Text == "" {
 		status, message = "failed", "В документе нет текстового слоя"
 	}
 	saveErr := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		updated, err := tx.Exec(ctx, `
-			UPDATE documents SET status = $2, error = nullif($3, ''), search_retry_at = '-infinity'
-			WHERE id = $1 AND status = 'uploaded'`, id, status, message)
+			UPDATE documents SET status = $2, error = nullif($3, ''), search_retry_at = '-infinity', section_starts = $4
+			WHERE id = $1 AND status = 'uploaded'`, id, status, message, doc.Starts)
 		if err != nil || updated.RowsAffected() == 0 {
 			return err
 		}
 		batch := &pgx.Batch{}
-		for i, part := range embedding.Split("", text) {
+		for i, part := range embedding.Split("", doc.Text) {
 			batch.Queue(`INSERT INTO chunks (document_id, position, content) VALUES ($1, $2, $3)`, id, i, part)
 		}
 		if batch.Len() == 0 {

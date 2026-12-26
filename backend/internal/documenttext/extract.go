@@ -20,10 +20,15 @@ const (
 
 var errTooLarge = errors.New("слишком много текста или разметки")
 
-func Extract(ctx context.Context, dir, filename, kind string) (string, error) {
+type Document struct {
+	Text   string
+	Starts []int32
+}
+
+func Extract(ctx context.Context, dir, filename, kind string) (Document, error) {
 	file, err := os.OpenInRoot(dir, filename)
 	if err != nil {
-		return "", err
+		return Document{}, err
 	}
 	defer file.Close()
 
@@ -34,17 +39,36 @@ func Extract(ctx context.Context, dir, filename, kind string) (string, error) {
 	case "epub":
 		text, err = extractEPUB(file)
 	default:
-		return "", fmt.Errorf("неподдерживаемый тип документа: %s", kind)
+		return Document{}, fmt.Errorf("неподдерживаемый тип документа: %s", kind)
 	}
 	if err != nil {
-		return "", err
+		return Document{}, err
 	}
+	return normalize(text), nil
+}
+
+func normalize(text string) Document {
 	text = strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", ""), "\uFFFD")
-	text = strings.Join(strings.Fields(text), " ")
-	if utf8.RuneCountInString(text) > maxIndexedRunes {
-		text = string([]rune(text)[:maxIndexedRunes])
+	var body strings.Builder
+	var starts []int32
+	size := 0
+	for section := range strings.SplitSeq(text, "\f") {
+		// Пустые страницы занимают место в нумерации, но не в тексте.
+		part := strings.Join(strings.Fields(section), " ")
+		if size > 0 && part != "" {
+			body.WriteByte(' ')
+			size++
+		}
+		starts = append(starts, int32(size))
+		n := utf8.RuneCountInString(part)
+		if size+n >= maxIndexedRunes {
+			body.WriteString(string([]rune(part)[:maxIndexedRunes-size]))
+			break
+		}
+		body.WriteString(part)
+		size += n
 	}
-	return text, nil
+	return Document{body.String(), starts}
 }
 
 func extractPDF(ctx context.Context, file *os.File) (string, error) {

@@ -81,7 +81,10 @@ func extractEPUB(file *os.File) (string, error) {
 	}
 	var text strings.Builder
 	seen := make(map[string]bool)
-	for _, item := range pkg.Spine {
+	for i, item := range pkg.Spine {
+		if i > 0 {
+			text.WriteByte('\f')
+		}
 		href, ok := chapters[item.ID]
 		if !ok {
 			continue
@@ -102,7 +105,6 @@ func extractEPUB(file *os.File) (string, error) {
 		if err := appendChapterText(&text, data); err != nil {
 			return "", err
 		}
-		text.WriteByte(' ')
 	}
 	return text.String(), nil
 }
@@ -120,7 +122,7 @@ func appendChapterText(text *strings.Builder, data []byte) error {
 			return nil
 		case html.TextToken:
 			if ignored == "" {
-				text.Write(tokens.Text())
+				text.Write(bytes.ReplaceAll(tokens.Text(), []byte{'\f'}, []byte{' '}))
 			}
 		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
 			tag, _ := tokens.TagName()

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,8 +46,8 @@ func TestExtractEPUBUsesSpineOrderAndVisibleText(t *testing.T) {
 	}
 
 	got, err := Extract(t.Context(), dir, "book.epub", "epub")
-	if err != nil || got != "Читаем книгу Глава & пример" {
-		t.Fatalf("Extract = %q, %v", got, err)
+	if err != nil || got.Text != "Читаем книгу Глава & пример" || !slices.Equal(got.Starts, []int32{0, 13}) {
+		t.Fatalf("Extract = %+v, %v", got, err)
 	}
 }
 
@@ -81,7 +82,14 @@ func TestExtractPDF(t *testing.T) {
 	}
 
 	got, err := Extract(t.Context(), dir, "scan.pdf", "pdf")
-	if err != nil || got != "Searchable PDF text" {
-		t.Fatalf("Extract = %q, %v", got, err)
+	if err != nil || got.Text != "Searchable PDF text" {
+		t.Fatalf("Extract = %+v, %v", got, err)
+	}
+}
+
+func TestBlankPagesAndUnicode(t *testing.T) {
+	got := normalize("\f Привет \n 🌍\f\f вторая часть")
+	if got.Text != "Привет 🌍 вторая часть" || !slices.Equal(got.Starts, []int32{0, 0, 8, 9}) {
+		t.Fatalf("normalize = %+v", got)
 	}
 }
